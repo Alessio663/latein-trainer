@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#172554">
+<title>Latein Trainer</title>
+<style>
+:root{color-scheme:light;--navy:#172554;--blue:#2563eb;--bg:#f4f6fb;--muted:#64748b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:#172033}
+header{background:var(--navy);color:white;padding:22px 18px 26px;text-align:center}header h1{margin:0;font-size:25px}header p{margin:5px 0 0;color:#dbeafe;font-size:14px}
+main{max-width:620px;margin:18px auto;padding:0 14px 36px}.panel{background:white;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 3px 14px #17255412}
+h2{font-size:18px;margin:0 0 12px}.hint{font-size:13px;color:var(--muted);line-height:1.45}
+input,textarea{width:100%;font:inherit;border:1px solid #cbd5e1;border-radius:11px;padding:12px;background:white;color:#172033}
+textarea{min-height:170px;resize:vertical;line-height:1.5;margin-top:10px}
+button{border:0;border-radius:12px;padding:13px 16px;font:600 15px system-ui;cursor:pointer;background:var(--blue);color:white;width:100%;margin-top:9px}
+button.secondary{background:#e8eefc;color:#1e3a8a}button.ghost{background:#f1f5f9;color:#334155}
+button:disabled{opacity:.45;cursor:not-allowed}.row{display:flex;gap:9px}.row button{flex:1}
+.hidden{display:none!important}.word{font-size:36px;font-weight:750;text-align:center;margin:24px 0 8px;overflow-wrap:anywhere}.sub{text-align:center;color:var(--muted);font-size:13px}
+.stats{display:flex;justify-content:space-between;font-size:14px;margin-top:16px}.feedback{text-align:center;font-size:22px;font-weight:800;min-height:32px;margin:14px 0}.good{color:#15803d}.bad{color:#dc2626}
+.progress{height:8px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:12px}.bar{height:100%;background:#2563eb;width:0}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 6px}
+#status{font-size:13px;color:var(--muted);margin-top:8px;white-space:pre-wrap}
+.small{font-size:12px;color:var(--muted);text-align:center;margin-top:16px}
+</style>
+</head>
+<body>
+<header><h1>Latein Trainer</h1><p>Deine Vokabeln. Eine nach der anderen.</p></header>
+<main>
+<section class="panel" id="setup">
+<h2>1. Vokabeln hinzufügen</h2>
+<p class="hint">Lade ein Foto deiner Vokabelliste hoch. Die Texterkennung versucht, die Wörter auszulesen. Kontrolliere danach den Text. Du kannst ihn auch direkt eintippen.</p>
+<label for="photo">Foto auswählen</label><input id="photo" type="file" accept="image/*">
+<button id="ocrBtn" class="secondary" disabled>Foto auslesen</button>
+<div id="status"></div>
+<label for="vocabText">Vokabeln (eine pro Zeile)</label>
+<p class="hint">Format: <b>Latein = Deutsch</b><br>Beispiel:<br>puella = Mädchen<br>amicus = Freund</p>
+<textarea id="vocabText" placeholder="puella = Mädchen&#10;amicus = Freund"></textarea>
+<button id="loadBtn">Vokabeln übernehmen</button>
+</section>
+<section class="panel hidden" id="quiz">
+<div class="row"><button id="backBtn" class="ghost">Liste ändern</button><button id="restartBtn" class="ghost">Neu starten</button></div>
+<div class="stats"><span id="counter">Vokabel 1 von 1</span><span id="score">Richtig: 0 · Falsch: 0</span></div>
+<div class="progress"><div class="bar" id="bar"></div></div>
+<div class="word" id="latinWord"></div>
+<div class="sub">Deutsche Bedeutung eingeben</div>
+<input id="answer" autocomplete="off" placeholder="Deutsche Bedeutung …">
+<div class="feedback" id="feedback" aria-live="polite"></div>
+<button id="checkBtn">Überprüfen</button>
+<button id="skipBtn" class="secondary">Skip – weiß ich nicht</button>
+</section>
+<section class="panel hidden" id="done">
+<h2>Geschafft!</h2><p id="resultText"></p><button id="againBtn">Noch einmal üben</button><button id="editBtn" class="secondary">Vokabelliste bearbeiten</button>
+</section>
+<p class="small">Deine Vokabelliste bleibt auf diesem Gerät im Browser gespeichert.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let words=[],order=[],index=0,right=0,wrong=0,locked=false,worker=null;
+const normalize=s=>s.toLocaleLowerCase('de').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[.,;:!?()[\]{}]/g,'').replace(/\s+/g,' ').trim();
+function parseWords(raw){
+ return raw.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+   let parts=line.split(/\s*(?:=|;|\t| — | – | - )\s*/);
+   if(parts.length<2)return null;
+   let latin=parts.shift().trim(), german=parts.join(' ').trim();
+   if(!latin||!german)return null;
+   return {latin,german};
+ }).filter(Boolean);
+}
+$('photo').addEventListener('change',()=>{$('ocrBtn').disabled=!$('photo').files.length;$('status').textContent=''});
+$('ocrBtn').addEventListener('click',async()=>{
+ const file=$('photo').files[0];if(!file)return;
+ $('ocrBtn').disabled=true;$('status').textContent='Foto wird gelesen … Das kann einen Moment dauern.';
+ try{
+  if(!window.Tesseract)throw new Error('Texterkennung konnte nicht geladen werden. Prüfe deine Internetverbindung.');
+  const result=await Tesseract.recognize(file,'deu+eng',{logger:m=>{if(m.status)$('status').textContent=m.status+(m.progress!=null?' – '+Math.round(m.progress*100)+'%':'')}});
+  $('vocabText').value=result.data.text;
+  $('status').textContent='Fertig. Bitte korrigiere den erkannten Text und bringe jede Zeile ins Format Latein = Deutsch.';
+ }catch(e){$('status').textContent='Fehler: '+e.message}
+ finally{$('ocrBtn').disabled=false}
+});
+function show(id){['setup','quiz','done'].forEach(x=>$(x).classList.toggle('hidden',x!==id))}
+function start(){
+ order=words.map((_,i)=>i);for(let i=order.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+ index=0;right=0;wrong=0;locked=false;show('quiz');render();
+}
+function render(){
+ if(index>=order.length){show('done');$('resultText').textContent=`Richtig: ${right} · Falsch oder übersprungen: ${wrong} · Insgesamt: ${words.length}`;return}
+ const w=words[order[index]];$('latinWord').textContent=w.latin;$('counter').textContent=`Vokabel ${index+1} von ${order.length}`;$('score').textContent=`Richtig: ${right} · Falsch: ${wrong}`;$('bar').style.width=(index/order.length*100)+'%';$('answer').value='';$('feedback').textContent='';$('feedback').className='feedback';$('answer').disabled=false;$('checkBtn').disabled=false;$('skipBtn').disabled=false;locked=false;$('answer').focus();
+}
+function next(){index++;render()}
+function mark(ok,skipped=false){
+ if(locked)return;locked=true;
+ if(ok)right++;else wrong++;
+ $('feedback').textContent=ok?'RICHTIG':(skipped?'ÜBERSPRUNGEN':'FALSCH');
+ $('feedback').className='feedback '+(ok?'good':'bad');
+ $('score').textContent=`Richtig: ${right} · Falsch: ${wrong}`;
+ $('answer').disabled=true;$('checkBtn').disabled=true;$('skipBtn').disabled=true;
+ setTimeout(next,850);
+}
+$('loadBtn').addEventListener('click',()=>{
+ const parsed=parseWords($('vocabText').value);
+ if(!parsed.length){$('status').textContent='Keine Vokabeln erkannt. Nutze pro Zeile das Format Latein = Deutsch.';return}
+ words=parsed;localStorage.setItem('latinTrainerWords',JSON.stringify(words));start();
+});
+$('checkBtn').addEventListener('click',()=>{
+ const given=normalize($('answer').value),expected=normalize(words[order[index]].german);
+ if(!given){$('feedback').textContent='Bitte Bedeutung eingeben oder Skip drücken.';return}
+ mark(given===expected);
+});
+$('answer').addEventListener('keydown',e=>{if(e.key==='Enter')$('checkBtn').click()});
+$('skipBtn').addEventListener('click',()=>mark(false,true));
+$('backBtn').addEventListener('click',()=>{show('setup');$('vocabText').value=words.map(w=>w.latin+' = '+w.german).join('\n')});
+$('restartBtn').addEventListener('click',start);$('againBtn').addEventListener('click',start);$('editBtn').addEventListener('click',()=>{$('backBtn').click()});
+try{const saved=JSON.parse(localStorage.getItem('latinTrainerWords')||'[]');if(saved.length){words=saved;$('vocabText').value=saved.map(w=>w.latin+' = '+w.german).join('\n')}}catch(e){}
+</script>
+</body></html>
