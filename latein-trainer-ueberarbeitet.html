@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Latein-Trainer</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#20242b;background:#f4f6fa}
+*{box-sizing:border-box}body{margin:0}header{background:#263b68;color:white;padding:18px 16px}
+header h1{margin:0;font-size:1.35rem}header p{margin:4px 0 0;opacity:.85}
+main{max-width:850px;margin:auto;padding:16px}.tabs{display:flex;gap:8px;overflow:auto;margin-bottom:16px}
+button,.btn{border:0;border-radius:10px;padding:11px 14px;background:#315da8;color:white;font-weight:600;cursor:pointer}
+button.secondary{background:#e5eaf3;color:#263b68}button.danger{background:#b83b45}
+button:disabled{opacity:.45;cursor:not-allowed}
+.panel,.card{background:white;border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 10px #17233a12}
+h2{font-size:1.15rem;margin:0 0 12px}h3{margin:0 0 8px;font-size:1rem}
+input,textarea,select{width:100%;padding:11px;border:1px solid #cbd2df;border-radius:9px;font:inherit;margin:5px 0 10px;background:white}
+textarea{min-height:130px}label{font-weight:600;font-size:.92rem}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+.muted{color:#657084;font-size:.9rem}.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:#f0f3f9;padding:12px;border-radius:10px}.stat strong{display:block;font-size:1.35rem}
+.lesson{border:1px solid #e0e5ee;border-radius:10px;padding:12px;margin:8px 0}
+.word{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #edf0f5;padding:8px 0}
+.word:last-child{border:0}.word span{overflow-wrap:anywhere}
+.progress{height:10px;background:#e6eaf1;border-radius:99px;overflow:hidden;margin:10px 0}
+.progress>i{display:block;height:100%;background:#3c9b70;width:0}
+.quiz{text-align:center;padding:24px 12px}.prompt{font-size:1.7rem;font-weight:750;margin:22px 0;overflow-wrap:anywhere}
+.feedback{font-weight:750;min-height:28px;margin:12px}
+.hidden{display:none!important}.pill{display:inline-block;background:#edf2fa;color:#34517f;padding:3px 8px;border-radius:99px;font-size:.8rem}
+.small{font-size:.85rem}.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+@media(min-width:650px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header><h1>Latein-Trainer</h1><p>Vokabeln lernen, Lektionen verwalten und Fortschritte sehen</p></header>
+<main>
+<nav class="tabs">
+<button data-tab="dashboard">Übersicht</button><button data-tab="lessons" class="secondary">Lektionen</button>
+<button data-tab="custom" class="secondary">Eigener Test</button><button data-tab="settings" class="secondary">Einstellungen</button>
+</nav>
+<section id="dashboard" class="view">
+<div class="panel"><h2>Dein Lernstand</h2><div class="stats" id="stats"></div></div>
+<div class="panel"><h2>Lektionsfortschritt</h2><div id="progressList"></div></div>
+<div class="panel"><h2>Datensicherung</h2><p class="muted">Exportiere deine Daten regelmäßig. Sie werden in diesem Browser gespeichert und nicht automatisch mit anderen Geräten synchronisiert.</p>
+<div class="actions"><button id="exportBtn">Daten exportieren</button><label class="btn secondary">Daten importieren<input id="importFile" type="file" accept="application/json" hidden></label></div></div>
+</section>
+<section id="lessons" class="view hidden">
+<div class="panel"><h2>Lektionen</h2><div class="row"><input id="newLessonName" placeholder="Name der neuen Lektion"><button id="addLesson">Lektion erstellen</button></div><div id="lessonList"></div></div>
+<div class="panel"><h2>Vokabeln hinzufügen</h2><label>Zielllektion</label><select id="targetLesson"></select>
+<p class="muted">Eine Vokabel pro Zeile, zum Beispiel: <b>amo = lieben</b>. Mehrere deutsche Bedeutungen mit Semikolon trennen.</p>
+<textarea id="vocabInput" placeholder="amo = lieben&#10;puella = Mädchen&#10;bonus = gut"></textarea>
+<div class="actions"><button id="addWords">Vokabeln hinzufügen</button><button id="ocrBtn" class="secondary">Foto auslesen (OCR)</button><input id="photoInput" type="file" accept="image/*" capture="environment" hidden></div>
+<p class="muted" id="ocrStatus"></p></div>
+<div id="lessonEditor" class="panel hidden"></div>
+</section>
+<section id="custom" class="view hidden">
+<div class="panel"><h2>Eigener Test</h2><p class="muted">Wähle Vokabeln aus mehreren Lektionen. Jede ausgewählte Vokabel kommt mindestens einmal richtig dran; falsche Antworten werden wiederholt.</p><div id="customLessons"></div><button id="startCustom">Ausgewählte Vokabeln testen</button></div>
+</section>
+<section id="settings" class="view hidden">
+<div class="panel"><h2>Lerneinstellungen</h2><label>Abfragerichtung</label><select id="direction"><option value="la-de">Latein → Deutsch</option><option value="de-la">Deutsch → Latein</option></select>
+<label>Wie oft muss jede Vokabel richtig beantwortet werden?</label><select id="repetitions"><option value="7">7-mal</option><option value="8">8-mal</option><option value="10">10-mal</option></select>
+<p class="muted">Falsche Antworten und Überspringen zählen nicht als richtig und werden erneut abgefragt. Die lateinische Schreibweise wird genau geprüft (Groß-/Kleinschreibung und äußere Leerzeichen werden ignoriert).</p><button id="saveSettings">Einstellungen speichern</button></div>
+</section>
+<section id="quizView" class="view hidden">
+<div class="panel quiz">
+<div class="row"><span id="quizTitle" class="muted">Lernen</span><span id="quizCounter" class="muted" style="text-align:right"></span></div>
+<div class="progress"><i id="quizProgress"></i></div>
+<div class="prompt" id="question"></div>
+<input id="answer" autocomplete="off" placeholder="Deine Antwort">
+<div class="feedback" id="feedback"></div>
+<div class="actions" style="justify-content:center"><button id="checkAnswer">Prüfen</button><button id="skipAnswer" class="secondary">Überspringen</button></div>
+<div id="quizHint" class="muted small"></div>
+<button id="exitQuiz" class="secondary" style="margin-top:20px">Test beenden</button>
+</div></section>
+</main>
+<script>
+const KEY='lateinTrainerV4';
+const oldKey='latinTrainerWords';
+const $=id=>document.getElementById(id);
+const uid=()=>Math.random().toString(36).slice(2,10);
+let data=loadData(), activeLesson=null, quiz=null, ocrWorker=null;
+function loadData(){
+ try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.lessons))return x;}catch(e){}
+ let d={lessons:[],settings:{direction:'la-de',repetitions:7},history:[]};
+ // Übernahme der Vokabeln aus der ersten App, falls vorhanden
+ try{const old=JSON.parse(localStorage.getItem(oldKey));if(Array.isArray(old)&&old.length){d.lessons.push({id:uid(),name:'Importierte Vokabeln',words:old.filter(w=>w.latin&&w.german).map(w=>({id:uid(),latin:String(w.latin).trim(),german:String(w.german).trim(),mastered:0}))});}}catch(e){}
+ return d;
+}
+function save(){localStorage.setItem(KEY,JSON.stringify(data));}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function normalize(s){return String(s??'').trim().replace(/\s+/g,' ').toLocaleLowerCase('de-DE');}
+function accepted(input,solution,dir){
+ if(dir==='la-de')return solution.split(';').some(x=>normalize(x)===normalize(input));
+ return normalize(input)===normalize(solution);
+}
+function showTab(id){document.querySelectorAll('.view').forEach(x=>x.classList.add('hidden'));$(id).classList.remove('hidden');document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('secondary',b.dataset.tab!==id));}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{showTab(b.dataset.tab);render();});
+function render(){
+ $('direction').value=data.settings.direction;$('repetitions').value=String(data.settings.repetitions);
+ const words=data.lessons.flatMap(l=>l.words);
+ const correct=data.history.reduce((n,h)=>n+h.correct,0),wrong=data.history.reduce((n,h)=>n+h.wrong,0);
+ $('stats').innerHTML=`<div class="stat"><strong>${data.lessons.length}</strong><span class="muted">Lektionen</span></div><div class="stat"><strong>${words.length}</strong><span class="muted">Vokabeln</span></div><div class="stat"><strong>${correct}</strong><span class="muted">Richtige Antworten</span></div><div class="stat"><strong>${wrong}</strong><span class="muted">Falsche Antworten</span></div>`;
+ $('progressList').innerHTML=data.lessons.length?data.lessons.map(l=>{let done=l.words.filter(w=>w.mastered>=data.settings.repetitions).length,p=l.words.length?Math.round(done/l.words.length*100):0;return `<div class="lesson"><b>${esc(l.name)}</b><div class="muted">${done} von ${l.words.length} Vokabeln abgeschlossen (${p}%)</div><div class="progress"><i style="width:${p}%"></i></div></div>`}).join(''):'<p class="muted">Noch keine Lektionen vorhanden.</p>';
+ $('lessonList').innerHTML=data.lessons.map(l=>`<div class="lesson"><b>${esc(l.name)}</b><span class="pill">${l.words.length} Vokabeln</span><div class="actions"><button onclick="studyLesson('${l.id}')">Lernen</button><button class="secondary" onclick="editLesson('${l.id}')">Bearbeiten</button><button class="danger" onclick="deleteLesson('${l.id}')">Löschen</button></div></div>`).join('')||'<p class="muted">Erstelle deine erste Lektion.</p>';
+ $('targetLesson').innerHTML=data.lessons.map(l=>`<option value="${l.id}">${esc(l.name)}</option>`).join('');
+ $('customLessons').innerHTML=data.lessons.map(l=>`<label class="lesson" style="display:block"><input type="checkbox" class="customCheck" value="${l.id}" style="width:auto;margin-right:8px">${esc(l.name)} (${l.words.length})</label>`).join('')||'<p class="muted">Erstelle zuerst eine Lektion.</p>';
+}
+window.studyLesson=id=>{let l=data.lessons.find(x=>x.id===id);if(!l)return;let reps=data.settings.repetitions;let remaining=l.words.filter(w=>w.mastered<reps);if(!remaining.length){if(!confirm('Diese Lektion ist bereits vollständig gelernt. Fortschritt für diese Lektion zurücksetzen und neu starten?'))return;l.words.forEach(w=>w.mastered=0);save();remaining=l.words.slice();}
+ startQuiz(l.words.filter(w=>w.mastered<reps),l.name,'lesson',l.id);};
+window.editLesson=id=>{activeLesson=id;let l=data.lessons.find(x=>x.id===id);$('lessonEditor').classList.remove('hidden');$('lessonEditor').innerHTML=`<h2>${esc(l.name)} bearbeiten</h2><label>Neuer Name</label><input id="renameInput" value="${esc(l.name)}"><button onclick="renameLesson('${id}')">Namen speichern</button><h3 style="margin-top:18px">Vokabeln</h3>${l.words.map(w=>`<div class="word"><span><b>${esc(w.latin)}</b> = ${esc(w.german)}<br><small class="muted">${w.mastered} richtige Wiederholungen</small></span><button class="danger" onclick="removeWord('${id}','${w.id}')">Entfernen</button></div>`).join('')||'<p class="muted">Keine Vokabeln.</p>'}`;};
+window.renameLesson=(id)=>{let l=data.lessons.find(x=>x.id===id);l.name=$('renameInput').value.trim()||l.name;save();render();editLesson(id);};
+window.removeWord=(id,wid)=>{let l=data.lessons.find(x=>x.id===id);l.words=l.words.filter(w=>w.id!==wid);save();render();editLesson(id);};
+window.deleteLesson=id=>{if(confirm('Lektion samt Vokabeln wirklich löschen?')){data.lessons=data.lessons.filter(l=>l.id!==id);save();render();$('lessonEditor').classList.add('hidden');}};
+$('addLesson').onclick=()=>{let n=$('newLessonName').value.trim();if(!n)return;data.lessons.push({id:uid(),name:n,words:[]});$('newLessonName').value='';save();render();};
+function parseLines(text){let out=[];for(let line of text.split(/\r?\n/)){line=line.trim();if(!line||line.startsWith('#'))continue;let parts=line.split('=');if(parts.length<2)continue;let latin=parts.shift().trim(),german=parts.join('=').trim();if(latin&&german)out.push({id:uid(),latin,german,mastered:0});}return out;}
+$('addWords').onclick=()=>{let l=data.lessons.find(x=>x.id===$('targetLesson').value);if(!l){alert('Bitte zuerst eine Lektion erstellen.');return;}let w=parseLines($('vocabInput').value);if(!w.length){alert('Keine Vokabeln erkannt. Nutze das Format Latein = Deutsch.');return;}l.words.push(...w);$('vocabInput').value='';save();render();alert(`${w.length} Vokabel(n) hinzugefügt.`);};
+$('ocrBtn').onclick=()=>$('photoInput').click();
+$('photoInput').onchange=async e=>{let f=e.target.files[0];if(!f)return;$('ocrStatus').textContent='Foto wird ausgelesen …';try{if(!window.Tesseract){await new Promise((resolve,reject)=>{let s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=resolve;s.onerror=reject;document.head.appendChild(s);});}let r=await Tesseract.recognize(f,'deu+eng');$('vocabInput').value=r.data.text;$('ocrStatus').textContent='Fertig. Bitte den erkannten Text kontrollieren und ins Format Latein = Deutsch bringen.';}catch(err){$('ocrStatus').textContent='OCR konnte nicht gestartet werden. Prüfe deine Internetverbindung oder tippe die Vokabeln ein.';}e.target.value='';};
+$('saveSettings').onclick=()=>{data.settings.direction=$('direction').value;data.settings.repetitions=Number($('repetitions').value);save();render();alert('Einstellungen gespeichert.');};
+function shuffle(a){let x=a.slice();for(let i=x.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]];}return x;}
+function startQuiz(words,title,type,lessonId=null){
+ let reps=data.settings.repetitions;
+ // Eine Warteschlangen-Kopie je noch benötigter richtiger Antwort. Falsche/übersprungene Karten werden zusätzlich eingereiht.
+ let queue=shuffle(words.filter(w=>type==='custom'||w.mastered<reps).map(w=>({word:w,done:false})));
+ let target=type==='lesson'?words.reduce((n,w)=>n+Math.max(0,reps-w.mastered),0):words.length;
+ if(!queue.length){alert('Keine Vokabeln zum Abfragen vorhanden.');return;}
+ quiz={queue,index:0,title,type,lessonId,target,completed:0,correct:0,wrong:0,seenLast:null,finished:false};
+ showTab('quizView');nextQuestion();
+}
+function nextQuestion(){
+ if(!quiz)return;
+ if(quiz.queue.length===0){finishQuiz();return;}
+ // Zufällige Reihenfolge, möglichst nicht dieselbe Karte zweimal direkt hintereinander
+ if(quiz.queue.length>1&&quiz.queue[0].word.id===quiz.seenLast){let j=1+Math.floor(Math.random()*(quiz.queue.length-1));[quiz.queue[0],quiz.queue[j]]=[quiz.queue[j],quiz.queue[0]];}
+ let item=quiz.queue.shift();quiz.current=item;quiz.seenLast=item.word.id;
+ let dir=data.settings.direction;$('quizTitle').textContent=quiz.title;
+ $('quizCounter').textContent=`${quiz.completed} / ${quiz.target} richtig`;
+ $('quizProgress').style.width=`${Math.min(100,quiz.completed/Math.max(1,quiz.target)*100)}%`;
+ $('question').textContent=dir==='la-de'?item.word.latin:item.word.german;
+ $('answer').value='';$('feedback').textContent='';$('feedback').style.color='';$('quizHint').textContent=dir==='de-la'?'Gib die lateinische Form genau ein.':'Eine passende deutsche Bedeutung genügt.';
+ $('answer').focus();
+}
+function submitAnswer(skip=false){
+ if(!quiz||!quiz.current)return;
+ let w=quiz.current.word,correct=!skip&&accepted($('answer').value,data.settings.direction==='la-de'?w.german:w.latin,data.settings.direction);
+ if(correct){
+  quiz.correct++;quiz.completed++;
+  if(quiz.type==='lesson')w.mastered++;
+  $('feedback').textContent='Richtig';$('feedback').style.color='#218653';
+ }else{
+  quiz.wrong++;$('feedback').textContent=skip?'Übersprungen':'Falsch';$('feedback').style.color='#b83b45';
+  // Fehler kommen später erneut dran und zählen nicht als richtige Wiederholung.
+  quiz.queue.splice(Math.min(quiz.queue.length,Math.max(1,Math.floor(Math.random()*(quiz.queue.length+1)))),0,{word:w});
+ }
+ quiz.current=null;save();
+ $('quizCounter').textContent=`${quiz.completed} / ${quiz.target} richtig`;
+ $('quizProgress').style.width=`${Math.min(100,quiz.completed/Math.max(1,quiz.target)*100)}%`;
+ $('checkAnswer').disabled=true;$('skipAnswer').disabled=true;
+ setTimeout(()=>{$('checkAnswer').disabled=false;$('skipAnswer').disabled=false;nextQuestion();},650);
+}
+function finishQuiz(){
+ if(quiz.type==='lesson'){let l=data.lessons.find(x=>x.id===quiz.lessonId);if(l)save();}
+ data.history.push({date:new Date().toISOString(),title:quiz.title,type:quiz.type,correct:quiz.correct,wrong:quiz.wrong});
+ save();let summary=`Test beendet!\nRichtig: ${quiz.correct}\nFalsch/übersprungen: ${quiz.wrong}`;quiz=null;alert(summary);showTab('dashboard');render();
+}
+$('checkAnswer').onclick=()=>submitAnswer(false);$('skipAnswer').onclick=()=>submitAnswer(true);
+$('answer').addEventListener('keydown',e=>{if(e.key==='Enter')submitAnswer(false);});
+$('exitQuiz').onclick=()=>{if(confirm('Test wirklich beenden? Der bisherige Lernfortschritt bleibt gespeichert.')){quiz=null;showTab('dashboard');render();}};
+$('startCustom').onclick=()=>{let ids=[...document.querySelectorAll('.customCheck:checked')].map(x=>x.value);let words=ids.flatMap(id=>(data.lessons.find(l=>l.id===id)?.words||[]));if(!words.length){alert('Bitte mindestens eine Lektion auswählen.');return;}startQuiz(words,'Eigener Test','custom');};
+$('exportBtn').onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='latein-trainer-daten.json';a.click();URL.revokeObjectURL(a.href);};
+$('importFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let d=JSON.parse(await f.text());if(!Array.isArray(d.lessons)||!d.settings)throw Error();data=d;save();render();alert('Daten importiert.');}catch(err){alert('Die Datei ist kein gültiger Trainer-Datenexport.');}e.target.value='';};
+render();
+</script>
+</body></html>
